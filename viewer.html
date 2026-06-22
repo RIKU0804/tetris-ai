@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tetris AI — VS replay viewer</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    margin: 0; padding: 24px; background: #0e0f16; color: #e6e8ee;
+    display: flex; flex-direction: column; align-items: center; gap: 18px;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin: 0; }
+  .muted { color: #9aa0ad; font-size: 13px; }
+  .boards { display: flex; align-items: flex-start; justify-content: center; gap: 20px; }
+  .col { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  canvas { border: 1px solid #2a2d3a; border-radius: 8px; background: #14161f; }
+  .name { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+  .chip { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .stat { font-size: 13px; color: #9aa0ad; }
+  .stat b { color: #e6e8ee; font-weight: 600; }
+  .stat .inc { color: #ff8a7a; }
+  .mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+  .vs { font-size: 18px; font-weight: 600; color: #6b7180; }
+  .badge { font-size: 12px; padding: 3px 9px; border-radius: 8px; background: #1b1e29; color: #9aa0ad; white-space: nowrap; }
+  .badge.win { background: #123028; color: #4fd3a5; }
+  .controls { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 480px; }
+  button { background: #1b1e29; color: #e6e8ee; border: 1px solid #2a2d3a; border-radius: 8px; height: 36px; padding: 0 12px; cursor: pointer; font-size: 15px; }
+  button:hover { background: #232634; }
+  input[type=range] { flex: 1; accent-color: #1d9e75; }
+  input[type=file] { font-size: 13px; color: #9aa0ad; }
+</style>
+</head>
+<body>
+  <h1>Tetris AI — VS replay viewer</h1>
+  <input type="file" id="file" accept=".json,application/json" />
+  <p class="muted" id="hint">Generate one with: <code>tetris-core vs-replay --p0 A.json --p1 B.json --out replay.json</code>, then load it above.</p>
+
+  <div class="boards">
+    <div class="col">
+      <div class="name"><span class="chip" style="background:#1d9e75"></span><span id="n0">P0</span></div>
+      <canvas id="c0"></canvas>
+      <div class="stat">attack <b id="atk0">0</b> &nbsp; incoming <b class="inc" id="pen0">0</b></div>
+    </div>
+    <div class="mid"><span class="vs">VS</span><span class="badge" id="badge">—</span></div>
+    <div class="col">
+      <div class="name"><span class="chip" style="background:#d85a30"></span><span id="n1">P1</span></div>
+      <canvas id="c1"></canvas>
+      <div class="stat">attack <b id="atk1">0</b> &nbsp; incoming <b class="inc" id="pen1">0</b></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button id="play" aria-label="play/pause">❚❚</button>
+    <input type="range" id="seek" min="0" max="0" value="0" step="1" />
+    <span class="stat" id="tcount" style="min-width:74px; text-align:right;">0 / 0</span>
+  </div>
+
+<script>
+(function () {
+  const COLS = 10, ROWS = 20, cell = 15;
+  const c0 = document.getElementById('c0'), c1 = document.getElementById('c1');
+  const ctx = {};
+  for (const cv of [c0, c1]) {
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = COLS * cell * dpr; cv.height = ROWS * cell * dpr;
+    cv.style.width = (COLS * cell) + 'px'; cv.style.height = (ROWS * cell) + 'px';
+    const g = cv.getContext('2d'); g.scale(dpr, dpr); ctx[cv.id] = g;
+  }
+  function draw(g, rows, color) {
+    g.clearRect(0, 0, COLS * cell, ROWS * cell);
+    for (let y = 0; y < ROWS; y++) {
+      const r = rows[y] || 0;
+      for (let x = 0; x < COLS; x++) {
+        const px = x * cell, py = y * cell;
+        if ((r >> x) & 1) { g.fillStyle = color; g.fillRect(px + 1, py + 1, cell - 2, cell - 2); }
+        else { g.strokeStyle = 'rgba(150,155,170,0.14)'; g.strokeRect(px + 0.5, py + 0.5, cell - 1, cell - 1); }
+      }
+    }
+  }
+  const el = id => document.getElementById(id);
+  const seek = el('seek'), playBtn = el('play'), badge = el('badge');
+  let R = null, F = [], i = 0, playing = false, timer = null;
+
+  function render() {
+    if (!F.length) return;
+    const f = F[i];
+    draw(ctx.c0, f.a, '#1d9e75'); draw(ctx.c1, f.b, '#d85a30');
+    el('atk0').textContent = f.atkA; el('atk1').textContent = f.atkB;
+    el('pen0').textContent = f.pendA; el('pen1').textContent = f.pendB;
+    seek.value = i; el('tcount').textContent = (i + 1) + ' / ' + F.length;
+    if (i === F.length - 1) {
+      badge.textContent = R.winner === 0 ? 'P0 wins' : (R.winner === 1 ? 'P1 wins' : 'draw');
+      badge.className = 'badge win';
+    } else { badge.textContent = 'turn ' + (i + 1); badge.className = 'badge'; }
+  }
+  function setPlay(p) {
+    playing = p; playBtn.textContent = p ? '❚❚' : '▶';
+    if (timer) { clearInterval(timer); timer = null; }
+    if (p) timer = setInterval(() => { if (i < F.length - 1) { i++; render(); } else setPlay(false); }, 320);
+  }
+  function load(data) {
+    R = data; F = data.frames || []; i = 0; seek.max = Math.max(0, F.length - 1);
+    el('hint').style.display = 'none'; render(); setPlay(true);
+  }
+  el('file').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => { try { load(JSON.parse(reader.result)); } catch (err) { alert('Invalid replay JSON: ' + err); } };
+    reader.readAsText(f);
+  });
+  playBtn.addEventListener('click', () => { if (!playing && i === F.length - 1) i = 0; setPlay(!playing); });
+  seek.addEventListener('input', () => { setPlay(false); i = parseInt(seek.value) || 0; render(); });
+})();
+</script>
+</body>
+</html>

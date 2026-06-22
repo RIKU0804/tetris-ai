@@ -1,0 +1,3 @@
+# Core engine, AI, and benchmark need only the Python standard library.
+# pygame is optional and only required for the visualizer (play_ai.py).
+pygame>=2.5

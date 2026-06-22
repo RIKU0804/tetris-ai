@@ -1,0 +1,17 @@
+[package]
+name = "tetris-core"
+version = "0.1.0"
+edition = "2021"
+description = "Fast Rust core for the Tetris AI (engine + beam search + GA tuner)"
+
+# Zero external dependencies on purpose: the machine's application-control
+# policy blocks freshly-compiled build-script .exes, so any crate with a
+# build.rs / proc-macro (serde, serde_json, rayon, ...) fails to build. We
+# hand-roll the PRNG, JSON, and threading with std instead.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

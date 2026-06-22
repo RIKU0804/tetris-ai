@@ -1,0 +1,14 @@
+# Rust build artifacts
+/core-rs/target/
+/core-rs/target2/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Scratch / generated
+*.log
+replay*.json
+tuned_*_smoke.json
+tuned_rs2.json

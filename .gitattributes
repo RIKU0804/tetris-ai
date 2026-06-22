@@ -1,0 +1,2 @@
+# Normalize line endings to LF in the repo (consistent across platforms)
+* text=auto eol=lf
